@@ -18,8 +18,8 @@
     const gravity = 0.5;
     const speed = 5;
     const jump = -12;
-    const width = 20;
-    const height = 20;
+    const width = 50;
+    const height = 70;
 
     let facing = "right";
 
@@ -51,12 +51,18 @@
         screenWidth = window.innerWidth;
         screenHeight = window.innerHeight;
 
+        const playerImages = {
+            1: new Image()
+        }
+
+        playerImages[1].src = "/Nya.webp";
+
         socket.on('connect', () => {
             playerId = socket.id;
 
-            players.update(all => ({ ...all, [playerId]: { x, y, color: "blue" } }));
+            players.update(all => ({ ...all, [playerId]: { x, y } }));
 
-            socket.emit('newPlayer', { id: playerId, player: { x, y, color: "blue" } });
+            socket.emit('newPlayer', { id: playerId, player: { x, y } });
         });
 
         socket.on('currentPlayers', (allPlayers) => {
@@ -64,7 +70,15 @@
         });
 
         socket.on('newPlayer', ({ id, player }) => players.update(all => ({ ...all, [id]: player })));
-        socket.on('playerMoved', ({id, x, y}) => players.update(all => ({ ...all, [id]: { ...all[id], x, y } })));
+
+        socket.on('playerMoved', ({id, x, y, facing}) => {
+            if (id === playerId) {
+                return;
+            }
+
+            players.update(all => ({ ...all, [id]: { ...all[id], x, y, facing } }));
+        });
+
         socket.on('playerDisconnected', (id) => players.update(all => { delete all[id]; return { ...all }; }));
 
         socket.on('playerDamaged', ({ id, hp }) => {
@@ -130,9 +144,9 @@
                 }
             }
 
-            players.update(all => ({ ...all, [playerId]: { ...all[playerId], x, y } }));
+            players.update(all => ({ ...all, [playerId]: { ...all[playerId], x, y, facing } }));
 
-            socket.emit('playerMove', { x, y });
+            socket.emit('playerMove', { x, y, facing });
 
             requestAnimationFrame(game);
         };
@@ -155,10 +169,24 @@
             }
 
             $players && Object.values($players).forEach((player) => {
-                ctx.fillStyle = player.color;
-                ctx.fillRect(player.x, player.y, width, height);
+                const image = playerImages[player.image || 1];
 
-                const barWidth = 20;
+                if (!image || !image.complete) {
+                    return;
+                }
+
+                ctx.save();
+
+                if (player.facing === "left") {
+                    ctx.scale(-1, 1);
+                    ctx.drawImage(image, -player.x - width, player.y, width, height);
+                } else {
+                    ctx.drawImage(image, player.x, player.y, width, height);
+                }
+
+                ctx.restore();
+
+                const barWidth = 50;
                 const barHeight = 4;
                 const hpRatio = player.hp / player.maxHp;
 

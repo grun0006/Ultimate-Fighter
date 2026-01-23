@@ -13,7 +13,7 @@ io.on('connection', (socket) => {
 
     console.log(Object.keys(players).length);
 
-    players[socket.id] = { x: 50, y: 300, color: getRamdomColor(), hp: 100, maxHp: 100 };
+    players[socket.id] = { x: 50, y: 300, facing: "left", image: 1, hp: 100, maxHp: 100 };
 
     socket.emit('currentPlayers', players);
     socket.broadcast.emit('newPlayer', { id: socket.id, player: players[socket.id] });
@@ -22,13 +22,14 @@ io.on('connection', (socket) => {
         if (players[socket.id]) {
             players[socket.id].x = position.x;
             players[socket.id].y = position.y;
+            players[socket.id].facing = position.facing;
 
-            socket.broadcast.emit('playerMoved', { id: socket.id, x: position.x, y: position.y });
+            socket.broadcast.emit('playerMoved', { id: socket.id, x: position.x, y: position.y, facing: position.facing });
         }
     });
 
     socket.on('attack', ({ x, y, facing }) => {
-        const attackRange = 20;
+        const attackRange = 100;
         const width = 20;
         const height = 20;
         const damage = 10;
