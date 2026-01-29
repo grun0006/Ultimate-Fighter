@@ -58,10 +58,20 @@ io.on('connection', (socket) => {
 
                     io.emit('playerRespawn', { id, player: player });
                 } else {
-                    io.emit('playerDamaged', { id, hp: player.hp });
+                    io.emit('playerDamaged', { id, hp: player.hp, kX: facing === "right" ? 8 : -8, kY: -7 });
                 }
             }
         }
+    });
+
+    socket.on('playerRespawn', ({ id }) => {
+        if (players[id]) {
+            players[id].x = 840;
+            players[id].y = 200;
+            players[id].hp = players[id].maxHp;
+        }
+
+        io.emit('playerRespawn', { id, player: players[id] });
     });
 
     socket.on('disconnect', () => {

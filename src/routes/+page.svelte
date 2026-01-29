@@ -32,12 +32,26 @@
     ];
 
     let keys = {};
-    
-    let attacking = false;
-    const attackRange = 20;
 
-    let lastAttack = 0;
-    const attackCooldown = 200;
+    let attackState = "idle";
+    let attackTimer = 0;
+    let hitstop = 0;
+
+    const jab = {
+        startup: 4,
+        active: 3,
+        endlag: 10,
+        damage: 100,
+        knockback: 5
+    };
+
+    let hasHit = false;
+
+    let hitstun = 0;
+    let knockbackX = 0;
+    let knockbackY = 0;
+
+    let hitIndicators = {};
 
     let debugHitbox = null;
 
@@ -81,7 +95,7 @@
 
         socket.on('playerDisconnected', (id) => players.update(all => { delete all[id]; return { ...all }; }));
 
-        socket.on('playerDamaged', ({ id, hp }) => {
+        socket.on('playerDamaged', ({ id, hp, kX, kY }) => {
             players.update(all => {
                 if (all[id]) {
                     all[id].hp = hp;
@@ -89,6 +103,16 @@
 
                 return { ...all };
             });
+
+            if (id === playerId) {
+                hitstun = 15;
+                knockbackX = kX;
+                knockbackY = kY;
+            }
+
+            hitIndicators[id] = 5;
+
+            hitstop = 4;
         });
 
         socket.on('playerRespawn', ({ id, player }) => {
@@ -103,29 +127,61 @@
         });
 
         const game = () => {
-            if (keys['a']) {
-                vx = -speed;
-                facing = "left";
+            if (hitstop > 0) {
+                hitstop--;
+
+                requestAnimationFrame(game);
+
+                return;
             }
 
-            else if (keys['d']) {
-                vx = speed;
-                facing = "right";
+            if (attackState !== "idle") {
+                attackTimer--;
+
+                if (attackState === "startup" && attackTimer <= 0) {
+                    attackState = "active";
+                    attackTimer = jab.active;
+
+                    if (!hasHit) {
+                        socket.emit("attack", { x, y, facing });
+
+                        hasHit = true;
+                    }
+                } else if (attackState === "active" && attackTimer <= 0) {
+                    attackState = "endlag";
+                    attackTimer = jab.endlag;
+                } else if (attackState === "endlag" && attackTimer <= 0) {
+                    attackState = "idle";
+                }
             }
 
-            else {
-                vx = 0;
+            const canMove = attackState === "idle" && hitstun <= 0;
+
+            if (canMove) {
+                if (keys['a']) {
+                    vx = -speed;
+                    facing = "left";
+                }
+
+                else if (keys['d']) {
+                    vx = speed;
+                    facing = "right";
+                }
+
+                else {
+                    vx = 0;
+                }
+            } else if (hitstun > 0) {
+                vx = knockbackX;
+                vy = knockbackY;
+                knockbackY *= 0.9;
+                knockbackY += gravity;
+                hitstun--;
             }
 
             if (keys[" "] && onGround) {
                 vy = jump;
                 onGround = false;
-            }
-
-            if (attacking && Date.now() - lastAttack > attackCooldown) {
-                lastAttack = Date.now()
-
-                socket.emit('attack', { x, y, facing });
             }
 
             vy += gravity;
@@ -142,6 +198,10 @@
                     vy = 0;
                     onGround = true;
                 }
+            }
+
+            if (y > screenHeight || x + width < 0 || x > screenWidth) {
+                socket.emit("playerRespawn", { id: playerId });
             }
 
             players.update(all => ({ ...all, [playerId]: { ...all[playerId], x, y, facing } }));
@@ -168,7 +228,7 @@
                 ctx.fillRect(platform.x, platform.y, platform.w, platform.h);
             }
 
-            $players && Object.values($players).forEach((player) => {
+            $players && Object.entries($players).forEach(([id, player]) => {
                 const image = playerImages[player.image || 1];
 
                 if (!image || !image.complete) {
@@ -176,6 +236,14 @@
                 }
 
                 ctx.save();
+
+                if (hitIndicators[id] > 0) {
+                    ctx.globalAlpha = 0.5;
+                    ctx.fillStyle = "white";
+                    ctx.fillRect(player.x, player.y, width, height);
+
+                    hitIndicators[id]--;
+                }
 
                 if (player.facing === "left") {
                     ctx.scale(-1, 1);
@@ -219,17 +287,16 @@
     function handleKeyDown(e) {
         keys[e.key] = true;
 
-        if (e.key == "q") {
-            attacking = true;
+        if (e.key === "q" && attackState === "idle") {
+            attackState = "startup";
+            attackTimer = jab.startup;
+            vx = 0;
+            hasHit = false;
         }
     }
 
     function handleKeyUp(e) {
         keys[e.key] = false;
-
-        if (e.key == "q") {
-            attacking = false;
-        }
     }
 
     function getAttackHitBox() {
